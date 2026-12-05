@@ -5,7 +5,7 @@ from flask import Flask, request
 import datetime
 import json
 
-# --- НАСТРОЙКИ ---
+# --- НАСТРОЙКИ (XDFUNNS) ---
 TOKEN = os.environ.get('TELEGRAM_TOKEN', "9074741910:AAFfkP8zdINw5BTjgUPSm_EYfokxQKY9aM8")
 SECRET_KEY = "d6cf86613f983885146d782f93f460f6"
 ADMIN_ID = 6086206057
@@ -206,7 +206,6 @@ def callback_worker(call):
         else:
             avg = sum(r['rating'] for r in reviews) / len(reviews)
             text = f"⭐ Средняя оценка: {avg:.1f}\n\n"
-            # Показываем последние 3 отзыва
             for r in reviews[-3:]:
                 text += f"👤 {r['name']}: {r['rating']}⭐ — {r['text']}\n\n"
         
@@ -223,8 +222,6 @@ def callback_worker(call):
 
     elif call.data.startswith("rate_"):
         rating = int(call.data.split("_")[1])
-        # Сохраняем оценку во временный файл (или в память)
-        # Для простоты сохраняем в reviews.json сразу с текстом-заглушкой
         reviews = get_reviews()
         reviews.append({"name": call.from_user.first_name, "rating": rating, "text": "Спасибо за оценку!"})
         save_reviews(reviews)
@@ -335,7 +332,7 @@ if os.environ.get('RENDER'):
         bot.remove_webhook()
         bot.set_webhook(url=f"{WEBHOOK_URL}/{TOKEN}")
 
-# А вот это — команда запуска самого сервера (ОБЯЗАТЕЛЬНО НА ЛЕВОМ КРАЮ!)
+# А вот это — команда запуска самого сервера
 if __name__ == "__main__":
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port)
