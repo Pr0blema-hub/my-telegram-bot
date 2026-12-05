@@ -1,11 +1,13 @@
+import os
 import telebot
 from telebot import types
 from flask import Flask, request
 import json
+import threading
 
 # --- НАСТРОЙКИ ---
-TOKEN = "9164320118:AAFuKVbt9_MWVds_qWRwEZt5wy9GZck2bUE"
-WEBHOOK_HOST = 'https://xdfunns.pythonanywhere.com'
+TOKEN = "9074741910:AAFfkP8zdINw5BTjgUPSm_EYfokxQKY9aM8"
+WEBHOOK_HOST = 'https://my-telegram-bot-04c7.onrender.com'
 WEBHOOK_PATH = '/webhook'
 WEBHOOK_URL = f"{WEBHOOK_HOST}{WEBHOOK_PATH}"
 
@@ -52,8 +54,6 @@ def start_message(message):
     btn_shop = types.InlineKeyboardButton("🛒 Магазин", callback_data="shop_menu") 
     btn_price = types.InlineKeyboardButton("💰 Прайс-лист", callback_data="demo_price")
     btn_cart = types.InlineKeyboardButton("📦 Корзина", callback_data="open_cart") 
-    
-    # Кнопка-ссылка на твой профиль
     btn_contact = types.InlineKeyboardButton("👉 Написать мне", url="https://t.me/XDFUNNS")
     
     markup.add(btn_book, btn_shop, btn_price, btn_cart, btn_contact)
@@ -255,16 +255,15 @@ def show_booking_menu(chat_id):
         
     bot.send_message(chat_id, "Выберите время для записи:", reply_markup=markup)
 
-# --- WEBHOOK И ЗАПУСК ---
-@app.route(WEBHOOK_PATH, methods=['POST'])
-def webhook():
-    if request.headers.get('content-type') == 'application/json':
-        json_string = request.get_data().decode('utf-8')
-        update = telebot.types.Update.de_json(json_string)
-        bot.process_new_updates([update])
-        return ''
-    else:
-        return 'Forbidden', 403
+# --- ЗАПУСК ДЛЯ RENDER ---
+def run_bot():
+    bot.remove_webhook()
+    bot.infinity_polling()
 
-bot.remove_webhook()
-bot.set_webhook(url=WEBHOOK_URL)
+if __name__ == "__main__":
+    t = threading.Thread(target=run_bot)
+    t.daemon = True
+    t.start()
+    
+    port = int(os.environ.get('PORT', 5000))
+    app.run(host='0.0.0.0', port=port)
