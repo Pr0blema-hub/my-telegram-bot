@@ -325,7 +325,7 @@ def getMessage():
 def index():
     return "Bot is running!"
 
-# Устанавливаем вебхук напрямую
+# Устанавливаем вебхук напрямую при запуске
 bot.remove_webhook()
 bot.set_webhook(url="https://my-telegram-bot-xcbj.onrender.com/9074741910:AAFfkP8zdINw5BTjgUPSm_EYfokxQKY9aM8")
 
