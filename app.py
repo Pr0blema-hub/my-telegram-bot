@@ -6,8 +6,8 @@ import datetime
 import json
 
 # --- НАСТРОЙКИ ---
-TOKEN = os.environ.get('TELEGRAM_TOKEN', "9128811531:AAEXwl5MbQFcJCBEDtgHxsXJ6evcrg3yWGQ")
-SECRET_KEY = "f8b985c9f0ade413487d3dd99d39e9e6"
+TOKEN = os.environ.get('TELEGRAM_TOKEN', "9074741910:AAFfkP8zdINw5BTjgUPSm_EYfokxQKY9aM8")
+SECRET_KEY = "d6cf86613f983885146d782f93f460f6"
 ADMIN_ID = 6086206057
 
 bot = telebot.TeleBot(TOKEN, threaded=False)
