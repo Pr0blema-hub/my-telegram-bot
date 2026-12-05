@@ -1,21 +1,20 @@
-import os
 import telebot
 from telebot import types
 from flask import Flask, request
-import datetime
 import json
-import threading
 
 # --- НАСТРОЙКИ ---
-TOKEN = "9074741910:AAFfkP8zdINw5BTjgUPSm_EYfokxQKY9aM8"
-SECRET_KEY = "d6cf86613f983885146d782f93f460f6"
-ADMIN_ID = 6086206057
+TOKEN = "9164320118:AAFuKVbt9_MWVds_qWRwEZt5wy9GZck2bUE"
+WEBHOOK_HOST = 'https://xdfunns.pythonanywhere.com'
+WEBHOOK_PATH = '/webhook'
+WEBHOOK_URL = f"{WEBHOOK_HOST}{WEBHOOK_PATH}"
 
 bot = telebot.TeleBot(TOKEN, threaded=False)
 app = Flask(__name__)
 
-STARTED_FILE = "started_users.json"
 BOOKINGS_FILE = "bookings.json"
+SHOP_FILE = "shop.json"
+CARTS_FILE = "carts.json"
 TIME_SLOTS = ["10:00", "12:00", "14:00", "16:00"]
 
 # --- ФУНКЦИИ РАБОТЫ С ФАЙЛАМИ ---
@@ -30,117 +29,169 @@ def save_bookings(bookings):
     with open(BOOKINGS_FILE, "w", encoding="utf-8") as f:
         json.dump(bookings, f, ensure_ascii=False)
 
-def check_reminders():
+def get_carts():
     try:
-        with open("reminders.json", "r", encoding="utf-8") as f:
-            reminders = json.load(f)
+        with open(CARTS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
-        return
+        return {}
 
-    now = datetime.datetime.now().strftime("%H:%M")
-    updated_reminders = []
-    for r in reminders:
-        if r['time'] == now:
-            try:
-                bot.send_message(r['chat_id'], f"⏰ Напоминание: {r['text']}")
-            except Exception as e:
-                print(f"Ошибка: {e}")
-        else:
-            updated_reminders.append(r)
-    with open("reminders.json", "w", encoding="utf-8") as f:
-        json.dump(updated_reminders, f, ensure_ascii=False)
+def save_carts(carts):
+    with open(CARTS_FILE, "w", encoding="utf-8") as f:
+        json.dump(carts, f, ensure_ascii=False)
 
-# --- КОМАНДЫ И КНОПКИ ---
+# --- СТАРТ ---
 @bot.message_handler(commands=['start'])
 def start_message(message):
-    markup = types.ReplyKeyboardMarkup(resize_keyboard=True)
-    btn_list = types.KeyboardButton("📋 Мои дела")
-    btn_clear = types.KeyboardButton("🗑 Очистить всё")
-    btn_timers = types.KeyboardButton("⏰ Мои таймеры")
-    btn_clear_timers = types.KeyboardButton("🚫 Удалить таймеры")
+    reply_markup = types.ReplyKeyboardMarkup(resize_keyboard=True)
+    btn_info = types.KeyboardButton("ℹ️ О боте")
+    reply_markup.add(btn_info)
     
-    if message.chat.id == ADMIN_ID:
-        btn_admin = types.KeyboardButton("👑 Очистить расписание")
-        markup.add(btn_list, btn_clear, btn_timers, btn_clear_timers, btn_admin)
-    else:
-        markup.add(btn_list, btn_clear, btn_timers, btn_clear_timers)
-    
-    inline_markup = types.InlineKeyboardMarkup()
-    btn_contact = types.InlineKeyboardButton("👉 Написать разработчику", url="https://t.me/XDFUNNS")
-    inline_markup.add(btn_contact)
-
-    try:
-        with open(STARTED_FILE, "r", encoding="utf-8") as f:
-            started_users = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        started_users = []
-
-    if message.chat.id not in started_users:
-        bot.send_message(message.chat.id, "Привет! Напиши мне /remind 15:30 купить хлеб, и я тебе напомню про это.\n\nА если хочешь записаться или посмотреть визитку, напиши /demo или /booking", reply_markup=markup)
-        bot.send_message(message.chat.id, "Связаться с разработчиком:", reply_markup=inline_markup)
-        started_users.append(message.chat.id)
-        with open(STARTED_FILE, "w", encoding="utf-8") as f:
-            json.dump(started_users, f)
-    else:
-        bot.send_message(message.chat.id, "С возвращением! Выбери действие:", reply_markup=markup)
-        bot.send_message(message.chat.id, "Связаться с разработчиком:", reply_markup=inline_markup)
-
-@bot.message_handler(commands=['demo'])
-def demo_message(message):
     markup = types.InlineKeyboardMarkup(row_width=2)
-    btn_price = types.InlineKeyboardButton("💰 Прайс-лист", callback_data="demo_price")
-    btn_works = types.InlineKeyboardButton("📸 Мои работы", url="https://instagram.com")
     btn_book = types.InlineKeyboardButton("📅 Записаться", callback_data="start_booking")
+    btn_shop = types.InlineKeyboardButton("🛒 Магазин", callback_data="shop_menu") 
+    btn_price = types.InlineKeyboardButton("💰 Прайс-лист", callback_data="demo_price")
+    btn_cart = types.InlineKeyboardButton("📦 Корзина", callback_data="open_cart") 
+    
+    # Кнопка-ссылка на твой профиль
     btn_contact = types.InlineKeyboardButton("👉 Написать мне", url="https://t.me/XDFUNNS")
-    markup.add(btn_price, btn_works, btn_book, btn_contact)
-    bot.send_message(message.chat.id, "Привет! Я мастер. Выбери, что тебя интересует:", reply_markup=markup)
-
-@bot.message_handler(commands=['booking'])
-def start_booking(message):
-    show_booking_menu(message.chat.id)
-
-def show_booking_menu(chat_id):
-    markup = types.InlineKeyboardMarkup()
-    times = TIME_SLOTS
-    bookings = get_bookings()
     
-    for time in times:
-        if time in bookings:
-            if bookings[time] == chat_id:
-                btn_text = f"✅ {time} (Твоя запись)"
-                callback_data = f"manage_{time}"
-            else:
-                btn_text = f"❌ {time} (Занято)"
-                callback_data = "busy_slot"
-        else:
-            btn_text = f"✅ {time} (Свободно)"
-            callback_data = f"book_{time}"
-        
-        markup.add(types.InlineKeyboardButton(btn_text, callback_data=callback_data))
-        
-    bot.send_message(chat_id, "Выберите время для записи:", reply_markup=markup)
-
-@bot.message_handler(commands=['cancel'])
-def cancel_booking_menu(message):
-    bookings = get_bookings()
-    user_bookings = {time: chat_id for time, chat_id in bookings.items() if chat_id == message.chat.id}
+    markup.add(btn_book, btn_shop, btn_price, btn_cart, btn_contact)
     
-    if not user_bookings:
-        bot.send_message(message.chat.id, "У вас нет активных записей.")
-        return
-        
-    markup = types.InlineKeyboardMarkup()
-    for time in user_bookings.keys():
-        markup.add(types.InlineKeyboardButton(f"❌ Отменить {time}", callback_data=f"cancel_{time}"))
-        
-    bot.send_message(message.chat.id, "Ваши записи (нажмите, чтобы отменить):", reply_markup=markup)
+    bot.send_message(message.chat.id, "Привет! Я бот-визитка. Выбирай действие:", reply_markup=reply_markup)
+    bot.send_message(message.chat.id, "Что тебя интересует?", reply_markup=markup)
 
+@bot.message_handler(func=lambda message: message.text == "ℹ️ О боте")
+def about_bot(message):
+    bot.send_message(message.chat.id, "Этот бот создан для демонстрации возможностей записи и магазина.")
+
+# --- ГЛАВНЫЙ ОБРАБОТЧИК КНОПОК ---
 @bot.callback_query_handler(func=lambda call: True)
 def callback_worker(call):
-    if call.data == "start_booking":
+    user_id = str(call.message.chat.id)
+
+    # --- МАГАЗИН (ТОВАРЫ) ---
+    if call.data == "shop_menu":
+        try:
+            with open(SHOP_FILE, "r", encoding="utf-8") as f:
+                shop_data = json.load(f)
+                
+            markup = types.InlineKeyboardMarkup(row_width=1)
+            for item in shop_data.get("Товары", []):
+                btn_text = f"{item['name']} - {item['price']} BYN"
+                markup.add(types.InlineKeyboardButton(btn_text, callback_data=f"item_{item['id']}"))
+            
+            markup.add(types.InlineKeyboardButton("⬅️ Назад в меню", callback_data="main_menu"))
+            bot.edit_message_text(chat_id=call.message.chat.id, message_id=call.message.message_id, text="Наши товары:", reply_markup=markup)
+        except Exception as e:
+            bot.answer_callback_query(call.id, "Ошибка загрузки магазина.")
+
+    # --- ПРАЙС-ЛИСТ (УСЛУГИ) ---
+    elif call.data == "demo_price":
+        try:
+            with open(SHOP_FILE, "r", encoding="utf-8") as f:
+                shop_data = json.load(f)
+                
+            markup = types.InlineKeyboardMarkup(row_width=1)
+            for item in shop_data.get("Услуги", []):
+                btn_text = f"{item['name']} - {item['price']} BYN"
+                markup.add(types.InlineKeyboardButton(btn_text, callback_data=f"item_{item['id']}"))
+            
+            markup.add(types.InlineKeyboardButton("⬅️ Назад в меню", callback_data="main_menu"))
+            bot.edit_message_text(chat_id=call.message.chat.id, message_id=call.message.message_id, text="Наши услуги (нажми, чтобы добавить в корзину):", reply_markup=markup)
+        except Exception as e:
+            bot.answer_callback_query(call.id, "Ошибка загрузки услуг.")
+
+    # --- ДОБАВЛЕНИЕ В КОРЗИНУ ---
+    elif call.data.startswith("item_"):
+        item_id = int(call.data.split("_")[1])
+        with open(SHOP_FILE, "r", encoding="utf-8") as f:
+            shop_data = json.load(f)
+        
+        found_item = None
+        for cat in shop_data.values():
+            for item in cat:
+                if item['id'] == item_id:
+                    found_item = item
+                    break
+        
+        if found_item:
+            carts = get_carts()
+            if user_id not in carts:
+                carts[user_id] = []
+            
+            existing_item = next((x for x in carts[user_id] if x['id'] == item_id), None)
+            if existing_item:
+                existing_item['qty'] += 1
+            else:
+                found_item['qty'] = 1
+                carts[user_id].append(found_item)
+                
+            save_carts(carts)
+            bot.answer_callback_query(call.id, f"{found_item['name']} добавлен в корзину!")
+            
+            markup = types.InlineKeyboardMarkup()
+            markup.add(types.InlineKeyboardButton("🛒 Перейти в корзину", callback_data="open_cart"))
+            bot.send_message(call.message.chat.id, "Товар добавлен!", reply_markup=markup)
+
+    # --- КОРЗИНА ---
+    elif call.data == "open_cart":
+        carts = get_carts()
+        user_cart = carts.get(user_id, [])
+        
+        if not user_cart:
+            bot.answer_callback_query(call.id, "Ваша корзина пуста.")
+            return
+            
+        total = sum(item['price'] * item['qty'] for item in user_cart)
+        text = "Ваша корзина:\n\n"
+        for item in user_cart:
+            text += f"{item['name']} — {item['qty']} шт. = {item['price'] * item['qty']} BYN\n"
+        text += f"\n💰 Итого: {total} BYN"
+        
+        markup = types.InlineKeyboardMarkup()
+        markup.add(types.InlineKeyboardButton("✅ Оформить заказ", callback_data="checkout"))
+        markup.add(types.InlineKeyboardButton("🗑 Очистить корзину", callback_data="clear_cart"))
+        
+        bot.edit_message_text(chat_id=call.message.chat.id, message_id=call.message.message_id, text=text, reply_markup=markup)
+
+    elif call.data == "clear_cart":
+        carts = get_carts()
+        if user_id in carts:
+            carts[user_id] = []
+            save_carts(carts)
+        bot.answer_callback_query(call.id, "Корзина очищена.")
+        bot.edit_message_text(chat_id=call.message.chat.id, message_id=call.message.message_id, text="Корзина пуста.")
+
+    elif call.data == "checkout":
+        carts = get_carts()
+        user_cart = carts.get(user_id, [])
+        
+        if not user_cart:
+            bot.answer_callback_query(call.id, "Корзина пуста.")
+            return
+            
+        bot.edit_message_text(chat_id=call.message.chat.id, message_id=call.message.message_id, text="🎉 Заказ оформлен! Скоро с вами свяжется менеджер.")
+        carts[user_id] = []
+        save_carts(carts)
+
+    # --- ВОЗВРАТ В ГЛАВНОЕ МЕНЮ ---
+    elif call.data == "main_menu":
+        markup = types.InlineKeyboardMarkup(row_width=2)
+        btn_book = types.InlineKeyboardButton("📅 Записаться", callback_data="start_booking")
+        btn_shop = types.InlineKeyboardButton("🛒 Магазин", callback_data="shop_menu") 
+        btn_price = types.InlineKeyboardButton("💰 Прайс-лист", callback_data="demo_price")
+        btn_cart = types.InlineKeyboardButton("📦 Корзина", callback_data="open_cart")
+        btn_contact = types.InlineKeyboardButton("👉 Написать мне", url="https://t.me/XDFUNNS")
+        markup.add(btn_book, btn_shop, btn_price, btn_cart, btn_contact)
+        
+        bot.edit_message_text(chat_id=call.message.chat.id, message_id=call.message.message_id, text="Что тебя интересует?", reply_markup=markup)
+
+    # --- ЗАПИСЬ ---
+    elif call.data == "start_booking":
         show_booking_menu(call.message.chat.id)
         bot.answer_callback_query(call.id)
-
+    
     elif call.data == "busy_slot":
         bot.answer_callback_query(call.id, "Это время уже занято, выберите другое.")
     
@@ -183,103 +234,37 @@ def callback_worker(call):
         bot.delete_message(call.message.chat.id, call.message.message_id)
         bot.answer_callback_query(call.id, "Хорошо, запись осталась.")
 
-    elif call.data == "demo_price":
-        bot.send_message(call.message.chat.id, "Мои услуги:\n\n💅 Маникюр — 50 BYN\n💅 Педикюр — 60 BYN")
-
-# --- АДМИН-ПАНЕЛЬ ---
-@bot.message_handler(func=lambda message: message.text == "👑 Очистить расписание")
-def admin_clear_bookings(message):
-    if message.chat.id == ADMIN_ID:
-        with open(BOOKINGS_FILE, "w", encoding="utf-8") as f:
-            json.dump({}, f)
-        bot.send_message(message.chat.id, "👑 Все записи удалены! Расписание снова свободно.")
-    else:
-        bot.send_message(message.chat.id, "У вас нет прав для этого действия.")
-
-# --- ОСТАЛЬНЫЕ ФУНКЦИИ ---
-@bot.message_handler(commands=['remind'])
-def set_reminder(message):
-    try:
-        parts = message.text.split(maxsplit=2)
-        if len(parts) < 3:
-            bot.send_message(message.chat.id, "Формат: /remind ЧЧ:ММ Текст")
-            return
-        time_str = parts[1]
-        text = parts[2]
-        datetime.datetime.strptime(time_str, "%H:%M")
-        try:
-            with open("reminders.json", "r", encoding="utf-8") as f:
-                reminders = json.load(f)
-        except (FileNotFoundError, json.JSONDecodeError):
-            reminders = []
-        reminders.append({"chat_id": message.chat.id, "time": time_str, "text": text})
-        with open("reminders.json", "w", encoding="utf-8") as f:
-            json.dump(reminders, f, ensure_ascii=False)
-        bot.send_message(message.chat.id, f"Ок! Напомню в {time_str}: {text}")
-    except ValueError:
-        bot.send_message(message.chat.id, "Неправильное время. Пиши так: /remind 15:30 Текст")
-
-@bot.message_handler(commands=['list'])
-def list_message(message):
-    file_name = f"notes_{message.chat.id}.txt"
-    try:
-        with open(file_name, "r", encoding="utf-8") as file:
-            notes = file.readlines()
-        if not notes:
-            bot.send_message(message.chat.id, "Твой список дел пуст.")
-            return
-        result = "Твои дела:\n"
-        for i, note in enumerate(notes, 1):
-            result += f"{i}. {note.strip()}\n"
-        bot.send_message(message.chat.id, result)
-    except FileNotFoundError:
-        bot.send_message(message.chat.id, "Твой список дел пуст.")
-
-@bot.message_handler(func=lambda message: message.text == "📋 Мои дела")
-def show_notes_button(message):
-    list_message(message)
-
-@bot.message_handler(func=lambda message: message.text == "🗑 Очистить всё")
-def clear_notes(message):
-    file_name = f"notes_{message.chat.id}.txt"
-    with open(file_name, "w", encoding="utf-8") as file:
-        pass
-    bot.send_message(message.chat.id, "Все дела удалены!")
-
-@bot.message_handler(func=lambda message: message.text == "🚫 Удалить таймеры")
-def clear_timers_button(message):
-    try:
-        with open("reminders.json", "r", encoding="utf-8") as f:
-            reminders = json.load(f)
-        user_reminders = [r for r in reminders if r['chat_id'] == message.chat.id]
-        other_reminders = [r for r in reminders if r['chat_id'] != message.chat.id]
-        if not user_reminders:
-            bot.send_message(message.chat.id, "У тебя нет активных таймеров.")
-            return
-        with open("reminders.json", "w", encoding="utf-8") as f:
-            json.dump(other_reminders, f, ensure_ascii=False)
-        bot.send_message(message.chat.id, "Все твои таймеры удалены!")
-    except Exception:
-        bot.send_message(message.chat.id, "Ошибка при удалении.")
-
-@bot.message_handler(content_types=['text'])
-def save_note(message):
-    if message.text.startswith('/'):
-        return 
-    file_name = f"notes_{message.chat.id}.txt"
-    with open(file_name, "a", encoding="utf-8") as file:
-        file.write(message.text + "\n")
-    bot.send_message(message.chat.id, "Записал! Напиши /list или нажми кнопку.")
-
-# --- ЗАПУСК ---
-def run_bot():
-    bot.remove_webhook()
-    bot.infinity_polling()
-
-if __name__ == "__main__":
-    t = threading.Thread(target=run_bot)
-    t.daemon = True
-    t.start()
+def show_booking_menu(chat_id):
+    markup = types.InlineKeyboardMarkup()
+    times = TIME_SLOTS
+    bookings = get_bookings()
     
-    port = int(os.environ.get('PORT', 5000))
-    app.run(host='0.0.0.0', port=port)
+    for time in times:
+        if time in bookings:
+            if bookings[time] == chat_id:
+                btn_text = f"✅ {time} (Твоя запись)"
+                callback_data = f"manage_{time}"
+            else:
+                btn_text = f"❌ {time} (Занято)"
+                callback_data = "busy_slot"
+        else:
+            btn_text = f"✅ {time} (Свободно)"
+            callback_data = f"book_{time}"
+        
+        markup.add(types.InlineKeyboardButton(btn_text, callback_data=callback_data))
+        
+    bot.send_message(chat_id, "Выберите время для записи:", reply_markup=markup)
+
+# --- WEBHOOK И ЗАПУСК ---
+@app.route(WEBHOOK_PATH, methods=['POST'])
+def webhook():
+    if request.headers.get('content-type') == 'application/json':
+        json_string = request.get_data().decode('utf-8')
+        update = telebot.types.Update.de_json(json_string)
+        bot.process_new_updates([update])
+        return ''
+    else:
+        return 'Forbidden', 403
+
+bot.remove_webhook()
+bot.set_webhook(url=WEBHOOK_URL)
