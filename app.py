@@ -5,8 +5,8 @@ from flask import Flask, request
 import datetime
 import json
 
-# --- НАСТРОЙКИ (XDFUNNS) ---
-TOKEN = os.environ.get('TELEGRAM_TOKEN', "9074741910:AAFfkP8zdINw5BTjgUPSm_EYfokxQKY9aM8")
+# --- НАСТРОЙКИ ---
+TOKEN = "9074741910:AAFfkP8zdINw5BTjgUPSm_EYfokxQKY9aM8"
 SECRET_KEY = "d6cf86613f983885146d782f93f460f6"
 ADMIN_ID = 6086206057
 
@@ -313,7 +313,7 @@ def save_note(message):
         file.write(message.text + "\n")
     bot.send_message(message.chat.id, "Записал! Напиши /list или нажми кнопку.")
 
-# --- WEBHOOK ДЛЯ RENDER ---
+# --- WEBHOOK ДЛЯ RENDER (ССЫЛКА ВПИСАНА НАПРЯМУЮ) ---
 @app.route('/' + TOKEN, methods=['POST'])
 def getMessage():
     json_string = request.get_data().decode('utf-8')
@@ -325,14 +325,11 @@ def getMessage():
 def index():
     return "Bot is running!"
 
-# Этот блок нужен, чтобы при старте Render устанавливал вебхук
-if os.environ.get('RENDER'):
-    WEBHOOK_URL = os.environ.get('WEBHOOK_URL')
-    if WEBHOOK_URL:
-        bot.remove_webhook()
-        bot.set_webhook(url=f"{WEBHOOK_URL}/{TOKEN}")
+# Устанавливаем вебхук напрямую
+bot.remove_webhook()
+bot.set_webhook(url="https://my-telegram-bot-xcbj.onrender.com/9074741910:AAFfkP8zdINw5BTjgUPSm_EYfokxQKY9aM8")
 
-# А вот это — команда запуска самого сервера
+# Запуск сервера
 if __name__ == "__main__":
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port)
